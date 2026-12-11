@@ -32,7 +32,7 @@ import type { ProductDraft } from '@/src/services/products/productService';
 
 const G = colors.brand;
 const SURFACE = colors.light;
-
+const INITIAL_CATALOG_LIMIT = 6;
 
 const EMPTY_DRAFT: ProductDraft = {
   name: '',
@@ -69,12 +69,19 @@ export default function ProductFormScreen({ productId }: { productId?: string })
   const [selectedImageMimeType, setSelectedImageMimeType] = useState<string | null>(null);
   const [selectedCatalogImageId, setSelectedCatalogImageId] = useState<string | null>(null);
   const [catalogImages, setCatalogImages] = useState<ProductCatalogImage[]>([]);
+  const [showAllCatalogImages, setShowAllCatalogImages] = useState(false);
   const [loadingCatalog, setLoadingCatalog] = useState(false);
   const [savingImage, setSavingImage] = useState(false);
   const product = useMemo(() => products.find((item) => item.id === productId), [productId, products]);
   const [draft, setDraft] = useState<ProductDraft>(EMPTY_DRAFT);
   const [newCategory, setNewCategory] = useState('');
   const [initializedId, setInitializedId] = useState<string | undefined>();
+
+  const hasMoreCatalogImages = catalogImages.length > INITIAL_CATALOG_LIMIT;
+  const visibleCatalogImages = useMemo(() => {
+    if (showAllCatalogImages) return catalogImages;
+    return catalogImages.slice(0, INITIAL_CATALOG_LIMIT);
+  }, [catalogImages, showAllCatalogImages]);
 
   useEffect(() => {
     if (productId && product && initializedId !== product.id) {
@@ -89,34 +96,34 @@ export default function ProductFormScreen({ productId }: { productId?: string })
   const isEditing = Boolean(productId);
 
   useEffect(() => {
-  let cancelled = false;
+    let cancelled = false;
 
-  async function loadCatalogImages() {
-    setLoadingCatalog(true);
+    async function loadCatalogImages() {
+      setLoadingCatalog(true);
 
-    try {
-      const images = await listSharedProductImages();
+      try {
+        const images = await listSharedProductImages();
 
-      if (!cancelled) {
-        setCatalogImages(images);
-      }
-    } catch {
-      if (!cancelled) {
-        setCatalogImages([]);
-      }
-    } finally {
-      if (!cancelled) {
-        setLoadingCatalog(false);
+        if (!cancelled) {
+          setCatalogImages(images);
+        }
+      } catch {
+        if (!cancelled) {
+          setCatalogImages([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingCatalog(false);
+        }
       }
     }
-  }
 
-  void loadCatalogImages();
+    void loadCatalogImages();
 
-  return () => {
-    cancelled = true;
-  };
-}, []);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   function updateField<Key extends keyof ProductDraft>(key: Key, value: ProductDraft[Key]) {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -124,14 +131,14 @@ export default function ProductFormScreen({ productId }: { productId?: string })
   }
 
   function selectCatalogImage(image: ProductCatalogImage) {
-  setSelectedCatalogImageId(image.id);
-  setSelectedImageUri(image.url);
-  setSelectedImageMimeType(null);
-  setDraft((current) => ({
-    ...current,
-    image: image.url,
-  }));
-}
+    setSelectedCatalogImageId(image.id);
+    setSelectedImageUri(image.url);
+    setSelectedImageMimeType(null);
+    setDraft((current) => ({
+      ...current,
+      image: image.url,
+    }));
+  }
 
   function formatDateInput(value: string): string {
     const digits = value.replace(/\D/g, '').slice(0, 8);
@@ -140,7 +147,6 @@ export default function ProductFormScreen({ productId }: { productId?: string })
     const day = digits.slice(6, 8);
     return [year, month, day].filter(Boolean).join('-');
   }
-
 
   async function submit() {
     let savedProduct: Product;
@@ -237,7 +243,6 @@ export default function ProductFormScreen({ productId }: { productId?: string })
       setSavingImage(false);
     }
   }
-
 
   async function addCategory() {
     try {
@@ -385,43 +390,70 @@ export default function ProductFormScreen({ productId }: { productId?: string })
               No hay imágenes compartidas disponibles.
             </Text>
           ) : (
-            <View style={styles.catalogGrid}>
-              {catalogImages.map((image) => (
+            <>
+              <View style={styles.catalogGrid}>
+                {visibleCatalogImages.map((image) => (
+                  <Pressable
+                    key={image.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Seleccionar imagen ${image.name}`}
+                    onPress={() => selectCatalogImage(image)}
+                    style={[
+                      styles.catalogOption,
+                      {
+                        borderColor:
+                          selectedCatalogImageId === image.id
+                            ? SURFACE.primary
+                            : SURFACE.border,
+                        borderWidth: selectedCatalogImageId === image.id ? 2 : 1,
+                      },
+                    ]}
+                  >
+                    <Image
+                      source={{ uri: image.url }}
+                      style={styles.catalogImage}
+                      resizeMode="contain"
+                    />
+                    <Text
+                      numberOfLines={2}
+                      style={[styles.catalogImageName, { color: SURFACE.foreground }]}
+                    >
+                      {image.name}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              {hasMoreCatalogImages ? (
                 <Pressable
-                  key={image.id}
                   accessibilityRole="button"
-                  accessibilityLabel={`Seleccionar imagen ${image.name}`}
-                  onPress={() => selectCatalogImage(image)}
-                  style={[
-                    styles.catalogOption,
+                  accessibilityLabel={
+                    showAllCatalogImages ? 'Ver menos imágenes' : 'Ver más imágenes'
+                  }
+                  onPress={() => setShowAllCatalogImages((current) => !current)}
+                  style={({ pressed }) => [
+                    styles.toggleCatalogButton,
                     {
-                      borderColor:
-                        selectedCatalogImageId === image.id
-                          ? SURFACE.primary
-                          : SURFACE.border,
-                      borderWidth: selectedCatalogImageId === image.id ? 2 : 1,
+                      backgroundColor: SURFACE.secondary,
+                      opacity: pressed ? 0.75 : 1,
                     },
                   ]}
                 >
-                  <Image
-                    source={{ uri: image.url }}
-                    style={styles.catalogImage}
-                    resizeMode="contain"
-                  />
-                  <Text
-                    numberOfLines={2}
-                    style={[styles.catalogImageName, { color: SURFACE.foreground }]}
-                  >
-                    {image.name}
+                  <Text style={[styles.toggleCatalogText, { color: SURFACE.primary }]}>
+                    {showAllCatalogImages ? 'Ver menos' : 'Ver más'}
                   </Text>
+                  <Feather
+                    name={showAllCatalogImages ? 'chevron-up' : 'chevron-down'}
+                    size={16}
+                    color={SURFACE.primary}
+                  />
                 </Pressable>
-              ))}
-            </View>
+              ) : null}
+            </>
           )}
         </View>
 
         <View style={[styles.sectionCard, { backgroundColor: SURFACE.card }]}>
-          
           <Text style={[styles.sectionTitle, { color: SURFACE.cardForeground }]}>Información básica</Text>
           <Field label="Nombre del producto *" value={draft.name} onChangeText={(value) => updateField('name', value)} placeholder="Ej. Arroz blanco 500 g" />
           <Field label="Marca" value={draft.brand} onChangeText={(value) => updateField('brand', value)} placeholder="Ej. Diana" />
@@ -625,7 +657,7 @@ const styles = StyleSheet.create({
   centerTitle: { fontSize: 20, fontWeight: '700' },
   centerButton: { borderRadius: 14, paddingHorizontal: 17, paddingVertical: 12, marginTop: 5 },
   centerButtonText: { fontSize: 13, fontWeight: '700', color: '#FFFFFF' },
-    productImagePreview: {
+  productImagePreview: {
     width: '100%',
     height: 180,
     borderRadius: 14,
@@ -674,5 +706,17 @@ const styles = StyleSheet.create({
   catalogImageName: {
     fontSize: 11,
     textAlign: 'center',
+  },
+  toggleCatalogButton: {
+    minHeight: 40,
+    borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  toggleCatalogText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
 });

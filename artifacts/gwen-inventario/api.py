@@ -94,7 +94,7 @@ def predecir_demanda(request: PrediccionRequest):
         }
 
         # Asegurar que todas las columnas que espera el modelo estén presentes
-        # Asegurar que todas las columnas que espera el modelo estén presentes y con el tipo correcto
+       # Asegurar que todas las columnas que espera el modelo estén presentes y con el tipo correcto
         df_input = pd.DataFrame([fila_datos])
         for col in features_esperadas:
             if col not in df_input.columns:

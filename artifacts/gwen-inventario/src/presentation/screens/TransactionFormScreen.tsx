@@ -38,7 +38,6 @@ export default function TransactionFormScreen({ mode }: { mode: TransactionMode 
     saving,
     error,
     recordEntry,
-    recordSale,
     recordMultipleSale,
     clearError,
   } = useProducts();
@@ -65,12 +64,12 @@ export default function TransactionFormScreen({ mode }: { mode: TransactionMode 
       return nameNorm.includes(query) || brandNorm.includes(query);
     });
   }, [products, productSearch]);
+
   const selectedProduct = useMemo(
     () => products.find((product) => product.id === selectedProductId),
     [products, selectedProductId],
   );
   const quantity = parseQuantity(quantityText);
-  const total = selectedProduct ? selectedProduct.price * quantity : 0;
 
   useEffect(() => {
     if (!selectedProductId && products[0]) setSelectedProductId(products[0].id);
@@ -82,113 +81,103 @@ export default function TransactionFormScreen({ mode }: { mode: TransactionMode 
   }
 
   function addToCart() {
-  if (!selectedProduct) {
-    setCartError('Selecciona un producto.');
-    return;
-  }
+    if (!selectedProduct) {
+      setCartError('Selecciona un producto.');
+      return;
+    }
 
-  if (quantity <= 0) {
-    setCartError('Ingresa una cantidad válida.');
-    return;
-  }
+    if (quantity <= 0) {
+      setCartError('Ingresa una cantidad válida.');
+      return;
+    }
 
-  const existingItem = cart.find(
-    (item) => item.productId === selectedProduct.id,
-  );
-
-  const newQuantity = (existingItem?.quantity ?? 0) + quantity;
-
-  if (newQuantity > selectedProduct.stock) {
-    setCartError(
-      `Solo tienes ${selectedProduct.stock} unidades disponibles de ${selectedProduct.name}.`,
-    );
-    return;
-  }
-
-  setCart((current) => {
-    const exists = current.some(
+    const existingItem = cart.find(
       (item) => item.productId === selectedProduct.id,
     );
 
-    if (exists) {
-      return current.map((item) =>
-        item.productId === selectedProduct.id
-          ? { ...item, quantity: item.quantity + quantity }
-          : item,
+    const newQuantity = (existingItem?.quantity ?? 0) + quantity;
+
+    if (newQuantity > selectedProduct.stock) {
+      setCartError(
+        `Solo tienes ${selectedProduct.stock} unidades disponibles de ${selectedProduct.name}.`,
       );
+      return;
     }
 
-    return [
-      ...current,
-      {
-        productId: selectedProduct.id,
-        quantity,
-      },
-    ];
-  });
+    setCart((current) => {
+      const exists = current.some(
+        (item) => item.productId === selectedProduct.id,
+      );
 
-  setCartError('');
-  setQuantityText('');
-}
-
-function changeCartQuantity(productId: string, quantity: number) {
-  const product = products.find((item) => item.id === productId);
-
-  if (!product || quantity < 1 || quantity > product.stock) {
-    return;
-  }
-
-  setCart((current) =>
-    current.map((item) =>
-      item.productId === productId ? { ...item, quantity } : item,
-    ),
-  );
-
-  setCartError('');
-}
-
-function removeFromCart(productId: string) {
-  setCart((current) =>
-    current.filter((item) => item.productId !== productId),
-  );
-
-  setCartError('');
-}
-
-const cartTotal = cart.reduce((sum, item) => {
-  const product = products.find((product) => product.id === item.productId);
-  return sum + (product ? product.price * item.quantity : 0);
-}, 0);
-
-  async function submit() {
-  try {
-    if (mode === 'entry') {
-      if (!selectedProduct || quantity <= 0) return;
-
-      await recordEntry(selectedProduct.id, quantity);
-    } else {
-      if (cart.length === 0) {
-        setCartError('Agrega al menos un producto al carrito.');
-        return;
+      if (exists) {
+        return current.map((item) =>
+          item.productId === selectedProduct.id
+            ? { ...item, quantity: item.quantity + quantity }
+            : item,
+        );
       }
 
-      await recordMultipleSale(cart);
+      return [
+        ...current,
+        {
+          productId: selectedProduct.id,
+          quantity,
+        },
+      ];
+    });
+
+    setCartError('');
+    setQuantityText('');
+  }
+
+  function changeCartQuantity(productId: string, quantity: number) {
+    const product = products.find((item) => item.id === productId);
+
+    if (!product || quantity < 1 || quantity > product.stock) {
+      return;
     }
 
-    router.replace('/dashboard');
-  } catch {
-    // El contexto muestra el error en el formulario.
+    setCart((current) =>
+      current.map((item) =>
+        item.productId === productId ? { ...item, quantity } : item,
+      ),
+    );
+
+    setCartError('');
   }
-}
+
+  function removeFromCart(productId: string) {
+    setCart((current) =>
+      current.filter((item) => item.productId !== productId),
+    );
+
+    setCartError('');
+  }
+
+  const cartTotal = cart.reduce((sum, item) => {
+    const product = products.find((product) => product.id === item.productId);
+    return sum + (product ? product.price * item.quantity : 0);
+  }, 0);
+
+  // Acción principal (Solo para Entradas de inventario; las ventas usan "Cobrar")
+  async function submit() {
+    try {
+      if (mode === 'entry') {
+        if (!selectedProduct || quantity <= 0) return;
+        await recordEntry(selectedProduct.id, quantity);
+        router.replace('/dashboard');
+      }
+    } catch {
+      // El contexto muestra el error en el formulario.
+    }
+  }
 
   const isEntry = mode === 'entry';
 
   const submitDisabled =
     saving ||
-    (isEntry
-      ? !selectedProduct || quantity <= 0
-      : cart.length === 0);
-  
+    (isEntry ? !selectedProduct || quantity <= 0 : false);
+
   return (
     <AppBackground>
       <KeyboardAwareScrollViewCompat
@@ -227,7 +216,7 @@ const cartTotal = cart.reduce((sum, item) => {
             <Text style={[styles.introText, { color: SURFACE.mutedForeground }]}>
               {isEntry
                 ? 'Registra cuántas unidades recibiste y el stock se actualizará automáticamente.'
-                : 'No tienes que escribir el precio. Gwen usa el precio de venta guardado en el catálogo.'}
+                : 'Agrega productos al carrito y presiona Cobrar para calcular el cambio y finalizar.'}
             </Text>
           </View>
         </View>
@@ -266,14 +255,37 @@ const cartTotal = cart.reduce((sum, item) => {
 
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.productPicker}>
                 {filteredProducts.length > 0 ? (
-                  filteredProducts.map((product) => (
-                    <ProductOption
-                      key={product.id}
-                      product={product}
-                      selected={product.id === selectedProductId}
-                      onPress={() => setSelectedProductId(product.id)}
-                    />
-                  ))
+                  filteredProducts.map((product) => {
+                    const isSelected = product.id === selectedProductId;
+                    return (
+                      <Pressable
+                        key={product.id}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Seleccionar ${product.name}`}
+                        onPress={() => setSelectedProductId(product.id)}
+                        style={[
+                          styles.productOption,
+                          { backgroundColor: isSelected ? SURFACE.primary : SURFACE.card },
+                        ]}
+                      >
+                        {product.image ? (
+                          <Image
+                            source={{ uri: product.image }}
+                            style={styles.productOptionImage}
+                            resizeMode="contain"
+                          />
+                        ) : (
+                          <Feather name="package" size={17} color={isSelected ? '#FFFFFF' : SURFACE.primary} />
+                        )}
+                        <Text numberOfLines={1} style={[styles.productOptionName, { color: isSelected ? '#FFFFFF' : SURFACE.cardForeground }]}>
+                          {product.name}
+                        </Text>
+                        <Text style={[styles.productOptionStock, { color: isSelected ? 'rgba(255,255,255,0.85)' : SURFACE.mutedForeground }]}>
+                          {product.stock} disponibles
+                        </Text>
+                      </Pressable>
+                    );
+                  })
                 ) : (
                   <Text style={[styles.noResultsText, { color: G.onGradientTextMuted }]}>
                     No se encontraron productos con ese nombre
@@ -439,18 +451,38 @@ const cartTotal = cart.reduce((sum, item) => {
               </View>
             ) : null}
 
+            {/* BOTÓN PRINCIPAL: Confirmar entrada (si es stock) o COBRAR (si es venta) */}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={isEntry ? 'Confirmar entrada' : 'Confirmar venta'}
+              accessibilityLabel={isEntry ? 'Confirmar entrada' : 'Cobrar venta'}
               disabled={submitDisabled}
-              onPress={submit}
+              onPress={() => {
+                if (isEntry) {
+                  submit();
+                } else {
+                  if (cart.length === 0) {
+                    setCartError('Agrega al menos un producto al carrito.');
+                    return;
+                  }
+                  // Navegar a la pantalla de cobro enviando el total y el carrito
+                  router.push({
+                    pathname: '/sales/checkout',
+                    params: {
+                      total: cartTotal,
+                      items: JSON.stringify(cart),
+                    },
+                  });
+                }
+              }}
               style={({ pressed }) => [
                 styles.submit,
                 { backgroundColor: SURFACE.primary, opacity: submitDisabled ? 0.45 : pressed ? 0.78 : 1 },
               ]}
             >
-              <Text style={styles.submitText}>{saving ? 'Guardando…' : isEntry ? 'Confirmar entrada' : 'Confirmar venta'}</Text>
-              <Feather name="check" size={19} color="#FFFFFF" />
+              <Text style={styles.submitText}>
+                {isEntry ? (saving ? 'Guardando…' : 'Confirmar entrada') : 'Cobrar'}
+              </Text>
+              <Feather name={isEntry ? 'check' : 'arrow-right'} size={19} color="#FFFFFF" />
             </Pressable>
           </>
         )}
@@ -563,7 +595,7 @@ const styles = StyleSheet.create({
   emptyText: { fontSize: 13, lineHeight: 19, textAlign: 'center' },
   emptyButton: { borderRadius: 14, paddingHorizontal: 16, paddingVertical: 11, marginTop: 4 },
   emptyButtonText: { fontSize: 13, fontWeight: '700', color: '#FFFFFF' },
-    addCartButton: {
+  addCartButton: {
     minHeight: 50,
     borderRadius: 15,
     paddingHorizontal: 16,
@@ -601,7 +633,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: SURFACE.border,
   },
-    cartProductImage: {
+  cartProductImage: {
     width: 48,
     height: 48,
     borderRadius: 10,
